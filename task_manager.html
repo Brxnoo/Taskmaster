@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TaskMaster - Gerenciador de Tarefas</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .main-container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        .card {
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            margin-bottom: 20px;
+        }
+        .task-item {
+            border-left: 4px solid #667eea;
+            transition: all 0.3s;
+            margin-bottom: 10px;
+        }
+        .task-item:hover {
+            transform: translateX(5px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        .task-item.completed {
+            border-left-color: #28a745;
+            opacity: 0.7;
+        }
+        .task-item.completed .task-title {
+            text-decoration: line-through;
+        }
+        .category-badge {
+            font-size: 0.75rem;
+            padding: 3px 8px;
+        }
+        .stats-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+        }
+        .btn-custom {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            color: white;
+        }
+        .btn-custom:hover {
+            background: linear-gradient(135deg, #764ba2 0%, #667eea 100%);
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="main-container">
+        <!-- Header -->
+        <div class="text-center mb-4">
+            <h1 class="text-white mb-2"><i class="fas fa-tasks"></i> TaskMaster</h1>
+            <p class="text-white-50">Organize suas tarefas de forma profissional</p>
+        </div>
+
+        <!-- Estatísticas -->
+        <div class="row mb-4">
+            <div class="col-md-4 mb-3">
+                <div class="card stats-card">
+                    <div class="card-body text-center">
+                        <h3 id="totalTasks">0</h3>
+                        <p class="mb-0">Total de Tarefas</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4 mb-3">
+                <div class="card stats-card">
+                    <div class="card-body text-center">
+                        <h3 id="pendingTasks">0</h3>
+                        <p class="mb-0">Pendentes</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4 mb-3">
+                <div class="card stats-card">
+                    <div class="card-body text-center">
+                        <h3 id="completedTasks">0</h3>
+                        <p class="mb-0">Concluídas</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Formulário de Nova Tarefa -->
+        <div class="card mb-4">
+            <div class="card-body">
+                <h5 class="card-title"><i class="fas fa-plus-circle"></i> Nova Tarefa</h5>
+                <form id="taskForm">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <input type="text" class="form-control" id="taskTitle" placeholder="Título da tarefa" required>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <select class="form-select" id="taskCategory">
+                                <option value="Trabalho">💼 Trabalho</option>
+                                <option value="Pessoal">🏠 Pessoal</option>
+                                <option value="Estudos">📚 Estudos</option>
+                                <option value="Urgente">🔥 Urgente</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <button type="submit" class="btn btn-custom w-100">
+                                <i class="fas fa-plus"></i> Adicionar
+                            </button>
+                        </div>
+                    </div>
+                    <textarea class="form-control" id="taskDescription" rows="2" placeholder="Descrição (opcional)"></textarea>
+                </form>
+            </div>
+        </div>
+
+        <!-- Filtros -->
+        <div class="card mb-4">
+            <div class="card-body">
+                <div class="btn-group w-100" role="group">
+                    <button type="button" class="btn btn-outline-primary active" onclick="filterTasks('all')">
+                        Todas (<span id="countAll">0</span>)
+                    </button>
+                    <button type="button" class="btn btn-outline-warning" onclick="filterTasks('pending')">
+                        Pendentes (<span id="countPending">0</span>)
+                    </button>
+                    <button type="button" class="btn btn-outline-success" onclick="filterTasks('completed')">
+                        Concluídas (<span id="countCompleted">0</span>)
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Lista de Tarefas -->
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title"><i class="fas fa-list"></i> Minhas Tarefas</h5>
+                <div id="taskList">
+                    <div class="text-center text-muted py-5">
+                        <i class="fas fa-inbox fa-3x mb-3"></i>
+                        <p>Nenhuma tarefa cadastrada ainda!</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let tasks = [];
+        let currentFilter = 'all';
+        let editingId = null;
+
+        // Carregar tarefas do localStorage
+        function loadTasks() {
+            const saved = localStorage.getItem('tasks');
+            if (saved) {
+                tasks = JSON.parse(saved);
+                renderTasks();
+                updateStats();
+            }
+        }
+
+        // Salvar tarefas no localStorage
+        function saveTasks() {
+            localStorage.setItem('tasks', JSON.stringify(tasks));
+        }
+
+        // Adicionar/Editar tarefa
+        document.getElementById('taskForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const title = document.getElementById('taskTitle').value;
+            const description = document.getElementById('taskDescription').value;
+            const category = document.getElementById('taskCategory').value;
+
+            if (editingId !== null) {
+                // Editar tarefa existente
+                const task = tasks.find(t => t.id === editingId);
+                task.title = title;
+                task.description = description;
+                task.category = category;
+                editingId = null;
+                document.querySelector('#taskForm button[type="submit"]').innerHTML = '<i class="fas fa-plus"></i> Adicionar';
+            } else {
+                // Nova tarefa
+                const newTask = {
+                    id: Date.now(),
+                    title: title,
+                    description: description,
+                    category: category,
+                    completed: false,
+                    createdAt: new Date().toISOString()
+                };
+                tasks.unshift(newTask);
+            }
+
+            saveTasks();
+            renderTasks();
+            updateStats();
+            this.reset();
+        });
+
+        // Renderizar tarefas
+        function renderTasks() {
+            const taskList = document.getElementById('taskList');
+            
+            let filteredTasks = tasks;
+            if (currentFilter === 'pending') {
+                filteredTasks = tasks.filter(t => !t.completed);
+            } else if (currentFilter === 'completed') {
+                filteredTasks = tasks.filter(t => t.completed);
+            }
+
+            if (filteredTasks.length === 0) {
+                taskList.innerHTML = `
+                    <div class="text-center text-muted py-5">
+                        <i class="fas fa-inbox fa-3x mb-3"></i>
+                        <p>Nenhuma tarefa encontrada!</p>
+                    </div>
+                `;
+                return;
+            }
+
+            taskList.innerHTML = filteredTasks.map(task => `
+                <div class="card task-item ${task.completed ? 'completed' : ''}" data-id="${task.id}">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div class="flex-grow-1">
+                                <div class="d-flex align-items-center mb-2">
+                                    <input type="checkbox" class="form-check-input me-2" 
+                                           ${task.completed ? 'checked' : ''} 
+                                           onchange="toggleTask(${task.id})">
+                                    <h6 class="task-title mb-0">${task.title}</h6>
+                                    <span class="badge bg-secondary category-badge ms-2">${task.category}</span>
+                                </div>
+                                ${task.description ? `<p class="text-muted small mb-2">${task.description}</p>` : ''}
+                                <small class="text-muted">
+                                    <i class="far fa-clock"></i> ${formatDate(task.createdAt)}
+                                </small>
+                            </div>
+                            <div class="btn-group btn-group-sm">
+                                <button class="btn btn-outline-primary" onclick="editTask(${task.id})" title="Editar">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="btn btn-outline-danger" onclick="deleteTask(${task.id})" title="Excluir">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Alternar conclusão da tarefa
+        function toggleTask(id) {
+            const task = tasks.find(t => t.id === id);
+            task.completed = !task.completed;
+            saveTasks();
+            renderTasks();
+            updateStats();
+        }
+
+        // Editar tarefa
+        function editTask(id) {
+            const task = tasks.find(t => t.id === id);
+            document.getElementById('taskTitle').value = task.title;
+            document.getElementById('taskDescription').value = task.description;
+            document.getElementById('taskCategory').value = task.category;
+            editingId = id;
+            document.querySelector('#taskForm button[type="submit"]').innerHTML = '<i class="fas fa-save"></i> Salvar';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // Deletar tarefa
+        function deleteTask(id) {
+            if (confirm('Tem certeza que deseja excluir esta tarefa?')) {
+                tasks = tasks.filter(t => t.id !== id);
+                saveTasks();
+                renderTasks();
+                updateStats();
+            }
+        }
+
+        // Filtrar tarefas
+        function filterTasks(filter) {
+            currentFilter = filter;
+            
+            // Atualizar botões ativos
+            document.querySelectorAll('.btn-group button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.closest('button').classList.add('active');
+            
+            renderTasks();
+        }
+
+        // Atualizar estatísticas
+        function updateStats() {
+            const total = tasks.length;
+            const completed = tasks.filter(t => t.completed).length;
+            const pending = total - completed;
+
+            document.getElementById('totalTasks').textContent = total;
+            document.getElementById('completedTasks').textContent = completed;
+            document.getElementById('pendingTasks').textContent = pending;
+            
+            document.getElementById('countAll').textContent = total;
+            document.getElementById('countPending').textContent = pending;
+            document.getElementById('countCompleted').textContent = completed;
+        }
+
+        // Formatar data
+        function formatDate(dateString) {
+            const date = new Date(dateString);
+            return date.toLocaleDateString('pt-BR', { 
+                day: '2-digit', 
+                month: '2-digit', 
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        }
+
+        // Inicializar
+        loadTasks();
+    </script>
+</body>
+</html>
